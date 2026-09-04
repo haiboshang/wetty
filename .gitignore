@@ -1,0 +1,6 @@
+wetty-eval/wetty-router.log
+wetty-eval/.wetty-router.pid
+wetty-eval/session-meta.json
+wetty-eval/session-order.json
+wetty-eval/node_modules/
+wetty-eval/certs/*.key
