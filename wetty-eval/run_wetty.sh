@@ -30,7 +30,7 @@ if [[ ! -f "$PID_FILE" ]]; then
   pid=$!
   printf '%s\n' "$pid" >"$PID_FILE"
   for _ in {1..30}; do
-    if (echo >/dev/tcp/127.0.0.1/3000) 2>/dev/null; then
+    if (echo >/dev/tcp/127.0.0.1/13000) 2>/dev/null; then
       break
     fi
     sleep 0.2

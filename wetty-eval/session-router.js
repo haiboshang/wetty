@@ -6,7 +6,7 @@ const { spawn, execFileSync } = require('child_process');
 const httpProxy = require('http-proxy');
 
 const host = '127.0.0.1';
-const routerPort = 3000;
+const routerPort = 13000;
 const sessionBasePort = 3100;
 const publicBase = '/wetty';
 const maxSessions = 64;
@@ -512,6 +512,10 @@ function renderPortalPage() {
       <a class="card" href="/summary">
         <div class="title">📝 内容总结</div>
         <div class="desc">浏览 ~/eds-backup/agent 下的 Markdown 文件和内容提要。</div>
+      </a>
+      <a class="card" href="/netmon/">
+        <div class="title">📈 Net Monitor</div>
+        <div class="desc">查看实时流量、登录审计、安全警告与开发板上报。</div>
       </a>
       <span class="card disabled">
         <div class="title">⚙️ 设置</div>
