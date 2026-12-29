@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd /home/hashang/myagent/wetty-eval
-exec node /home/hashang/myagent/wetty-eval/session-router.js
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+"$SCRIPT_DIR/patch_wetty_scrollbar.sh"
+cd "$SCRIPT_DIR"
+exec node "$SCRIPT_DIR/session-router.js"

@@ -1,0 +1,3 @@
+# MyNotes only authenticates local Linux accounts through the normal Ubuntu stack.
+@include common-auth
+@include common-account

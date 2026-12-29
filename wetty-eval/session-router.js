@@ -14,6 +14,8 @@ const sessionRegex = /^[a-zA-Z0-9_-]{1,32}$/;
 const sessionOrderFile = path.join('/home/hashang/myagent/wetty-eval', 'session-order.json');
 const sessionMetaFile = path.join('/home/hashang/myagent/wetty-eval', 'session-meta.json');
 const notesDir = '/home/hashang/eds-backup/agent';
+const workHistoryExportScript = '/home/hashang/myagent/export_sessions_xls.sh';
+const workHistoryFile = '/tmp/my-sessions.xls';
 
 const proxy = httpProxy.createProxyServer({
   ws: true,
@@ -141,12 +143,96 @@ function moveSession(name, direction) {
 }
 
 function escapeHtml(value) {
-  return value
+  return String(value)
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;');
+}
+
+function decodeXml(value) {
+  return value
+    .replaceAll('&apos;', "'")
+    .replaceAll('&#39;', "'")
+    .replaceAll('&quot;', '"')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&amp;', '&');
+}
+
+function readWorkHistory() {
+  let xml = '';
+  try {
+    xml = fs.readFileSync(workHistoryFile, 'utf8');
+  } catch {
+    return [];
+  }
+
+  const rows = [...xml.matchAll(/<Row>([\s\S]*?)<\/Row>/g)]
+    .map((row) => [...row[1].matchAll(/<Data\b[^>]*>([\s\S]*?)<\/Data>/g)].map((cell) => decodeXml(cell[1].trim())));
+  // The first row is the fixed spreadsheet header.
+  return rows.slice(1).filter((row) => row.length >= 3 && row[0] && row[1]).map((row) => ({
+    sessionId: row[0], summary: row[1], workspace: row[2],
+  }));
+}
+
+function refreshWorkHistory() {
+  try {
+    execFileSync(workHistoryExportScript, [workHistoryFile], {
+      encoding: 'utf8',
+      timeout: 30000,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const records = readWorkHistory();
+    return { records, message: `已刷新，共 ${records.length} 条工作历史。`, error: false };
+  } catch (error) {
+    const detail = error.stderr ? String(error.stderr).trim() : error.message;
+    return { records: readWorkHistory(), message: `刷新失败：${detail || '无法执行导出脚本'}`, error: true };
+  }
+}
+
+function renderWorkHistoryPage(records, message = '', error = false) {
+  const rows = records.map((item) => `<tr><td><code>${escapeHtml(item.sessionId)}</code></td><td>${escapeHtml(item.summary)}</td><td><code>${escapeHtml(item.workspace)}</code></td></tr>`).join('');
+  const status = message
+    ? `<p class="status${error ? ' error' : ''}">${escapeHtml(message)}</p>`
+    : records.length
+      ? `<p class="status">已读取 ${records.length} 条记录：<code>${escapeHtml(workHistoryFile)}</code></p>`
+      : `<p class="status empty">尚未找到可显示的工作历史。请点击“刷新”生成并读取 <code>${escapeHtml(workHistoryFile)}</code>。</p>`;
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>工作历史 · Mars Console</title>
+  <style>
+    body { font-family: sans-serif; margin: 0; color: #1f2937; background: #f5f7fb; }
+    main { max-width: 1180px; margin: 40px auto; padding: 0 24px; }
+    h1 { margin: 0; font-size: 32px; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 8px; }
+    .back { color: #315f96; text-decoration: none; }
+    .back:hover { text-decoration: underline; }
+    button { min-height: 40px; padding: 8px 18px; font-size: 16px; border: 1px solid #2869ad; border-radius: 7px; background: #3478bc; color: white; cursor: pointer; }
+    button:hover { background: #2869ad; }
+    .status { margin: 18px 0; padding: 12px 14px; border: 1px solid #cdddef; border-radius: 8px; background: #fff; }
+    .status.empty { border-style: dashed; color: #586574; }
+    .status.error { color: #a12424; border-color: #edc6c6; background: #fff8f8; }
+    .table-wrap { overflow-x: auto; border: 1px solid #d9e2f0; border-radius: 10px; background: #fff; }
+    table { width: 100%; border-collapse: collapse; min-width: 760px; }
+    th, td { padding: 13px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid #e7edf5; }
+    th { background: #edf4fc; white-space: nowrap; }
+    tr:last-child td { border-bottom: 0; }
+    td:nth-child(1) { width: 27%; } td:nth-child(2) { width: 43%; } td:nth-child(3) { width: 30%; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="top"><div><p><a class="back" href="/">← 返回 Mars Console</a></p><h1>🗂 工作历史</h1></div><form method="POST" action="/history/refresh"><button type="submit">刷新</button></form></div>
+    ${status}
+    <div class="table-wrap"><table><thead><tr><th>session id</th><th>summary</th><th>workspace</th></tr></thead><tbody>${rows || '<tr><td colspan="3">暂无记录</td></tr>'}</tbody></table></div>
+  </main>
+</body>
+</html>`;
 }
 
 function getSessionPort(name) {
@@ -502,20 +588,28 @@ function renderPortalPage() {
   <div class="wrap">
     <div class="hero">
       <h1>🚀 Mars Console</h1>
-      <p>你的终端入口、文档导航与系统控制面板。</p>
+      <p>文档导航与系统控制面板。</p>
     </div>
     <div class="grid">
-      <a class="card" href="${publicBase}">
-        <div class="title">🖥 Wetty</div>
-        <div class="desc">进入终端 session 管理和 Web Terminal。</div>
-      </a>
       <a class="card" href="/summary">
         <div class="title">📝 内容总结</div>
         <div class="desc">浏览 ~/eds-backup/agent 下的 Markdown 文件和内容提要。</div>
       </a>
+      <a class="card" href="/history">
+        <div class="title">🗂 工作历史</div>
+        <div class="desc">查看 z7015 工作目录中导出的 session 历史。</div>
+      </a>
+      <a class="card" href="/notes">
+        <div class="title">📓 我的笔记</div>
+        <div class="desc">打开独立的加密笔记本服务。</div>
+      </a>
       <a class="card" href="/netmon/">
         <div class="title">📈 Net Monitor</div>
         <div class="desc">查看实时流量、登录审计、安全警告与开发板上报。</div>
+      </a>
+      <a class="card" href="/dsh">
+        <div class="title">🤖 DeepSeek Harness</div>
+        <div class="desc">通过 TLS 访问本机运行的 DSH Web。</div>
       </a>
       <span class="card disabled">
         <div class="title">⚙️ 设置</div>
@@ -888,6 +982,23 @@ async function handleRequest(req, res) {
   if (url.pathname === '/summary/view') {
     const name = url.searchParams.get('name') || '';
     return sendHtml(res, 200, renderSummaryFilePage(name));
+  }
+
+  if (url.pathname === '/history') {
+    return sendHtml(res, 200, renderWorkHistoryPage(readWorkHistory()));
+  }
+
+  if (url.pathname === '/notes') {
+    res.writeHead(302, { Location: `https://${req.headers.host?.replace(/:\\d+$/, '') || 'localhost'}:6543/` });
+    return res.end();
+  }
+
+  if (url.pathname === '/history/refresh') {
+    if (req.method !== 'POST') {
+      return res.writeHead(405, { Allow: 'POST' }).end();
+    }
+    const result = refreshWorkHistory();
+    return sendHtml(res, result.error ? 500 : 200, renderWorkHistoryPage(result.records, result.message, result.error));
   }
 
   if (url.pathname === publicBase || url.pathname === `${publicBase}/`) {

@@ -1,0 +1,5 @@
+bin/
+runtime/
+mynotes-installer.bin
+assets/default-tls.crt
+assets/default-tls.key

@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+GROUP_NAME=mynotes
+NOLOGIN=/usr/sbin/nologin
+
+require_root() {
+  if [[ ${EUID} -ne 0 ]]; then
+    echo "请使用 sudo mynotesctl 运行。" >&2
+    exit 1
+  fi
+}
+
+valid_name() {
+  [[ $1 =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]
+}
+
+list_users() {
+  echo "笔记用户："
+  getent group "$GROUP_NAME" | awk -F: '{gsub(/,/, "\n  ", $4); print "  " $4}'
+}
+
+add_user() {
+  local name
+  read -r -p "新用户名（小写英文/数字/_/-）：" name
+  if ! valid_name "$name"; then echo "用户名格式无效。" >&2; return; fi
+  if id "$name" &>/dev/null; then echo "该 Linux 用户已存在。" >&2; return; fi
+  useradd --no-create-home --shell "$NOLOGIN" --groups "$GROUP_NAME" "$name"
+  echo "请为 $name 设置笔记登录密码："
+  passwd "$name"
+  echo "已创建。该用户只能登录 MyNotes，不能 SSH 或 console 登录。"
+}
+
+reset_password() {
+  local name
+  read -r -p "用户名：" name
+  if ! valid_name "$name" || ! id "$name" &>/dev/null; then echo "用户不存在。" >&2; return; fi
+  passwd "$name"
+}
+
+toggle_user() {
+  local action=$1 name
+  read -r -p "用户名：" name
+  if ! valid_name "$name" || ! id "$name" &>/dev/null; then echo "用户不存在。" >&2; return; fi
+  if [[ $action == disable ]]; then
+    passwd -l "$name"
+    echo "已禁用 $name。"
+  else
+    passwd -u "$name"
+    echo "已启用 $name。"
+  fi
+}
+
+delete_user() {
+  local name
+  read -r -p "要删除的用户名：" name
+  if ! valid_name "$name" || ! id "$name" &>/dev/null; then echo "用户不存在。" >&2; return; fi
+  read -r -p "确认删除 Linux 笔记用户 $name？输入 DELETE 确认：" answer
+  [[ $answer == DELETE ]] || { echo "已取消。"; return; }
+  userdel "$name"
+  echo "已删除 Linux 用户。其加密笔记数据未自动销毁，系统管理员可按备份策略处理。"
+}
+
+main() {
+  require_root
+  getent group "$GROUP_NAME" >/dev/null || groupadd --system "$GROUP_NAME"
+  while true; do
+    cat <<'MENU'
+
+MyNotes 用户管理
+  1. 新建笔记用户
+  2. 设置/重置密码
+  3. 启用用户
+  4. 禁用用户
+  5. 查看笔记用户
+  6. 删除笔记用户
+  0. 退出
+MENU
+    read -r -p "请选择：" choice
+    case "$choice" in
+      1) add_user ;; 2) reset_password ;; 3) toggle_user enable ;; 4) toggle_user disable ;;
+      5) list_users ;; 6) delete_user ;; 0) exit 0 ;; *) echo "请输入 0-6。" ;;
+    esac
+  done
+}
+main "$@"

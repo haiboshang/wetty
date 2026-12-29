@@ -4,3 +4,6 @@ wetty-eval/session-meta.json
 wetty-eval/session-order.json
 wetty-eval/node_modules/
 wetty-eval/certs/*.key
+sessions.xls
+/id_ed25519_ali
+/id_ed25519_ali.pub

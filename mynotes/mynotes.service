@@ -1,0 +1,32 @@
+[Unit]
+Description=MyNotes encrypted personal notebook
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mynotes-svc
+Group=mynotes-svc
+EnvironmentFile=/etc/mynotes/mynotes.env
+WorkingDirectory=/opt/mynotes
+ExecStart=/opt/mynotes/runtime/node /opt/mynotes/server.js
+Restart=on-failure
+RestartSec=3
+UMask=0077
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/mynotes
+ReadOnlyPaths=/etc/mynotes /usr/local/libexec/mynotes-pam-auth
+NoNewPrivileges=false
+CapabilityBoundingSet=
+LockPersonality=true
+# Node/V8 allocates executable JIT pages; enabling MemoryDenyWriteExecute
+# makes the service fail during startup on Ubuntu. Other filesystem and
+# namespace restrictions above remain in force.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

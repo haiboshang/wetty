@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+MARKER_LINE=$(awk '/^__MYNOTES_PAYLOAD_BELOW__$/{print NR; exit}' "$0")
+[[ -n "$MARKER_LINE" ]] || { echo "安装包损坏：找不到数据段。" >&2; exit 1; }
+WORK_DIR=$(mktemp -d)
+cleanup() { rm -rf "$WORK_DIR"; }
+trap cleanup EXIT
+tail -n +$((MARKER_LINE + 1)) "$0" | base64 -d | tar -xz -C "$WORK_DIR"
+exec "$WORK_DIR/mynotes/install.sh"
+__MYNOTES_PAYLOAD_BELOW__
